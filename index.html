@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self' blob:; script-src 'unsafe-inline' blob:; img-src data:; style-src 'unsafe-inline'; base-uri 'none'">
+<link rel="icon" href="data:,">
+<title>Shared preview</title>
+<body>
+<p id="status" style="text-align:center;margin:40vh auto;font:18px system-ui">Open the complete link to view this preview.</p>
+<script type="module">
+const status=document.querySelector('#status')
+const fragment=location.hash.slice(1)
+if(/^[a-f0-9]{64}$/.test(fragment)){
+  status.textContent='Opening preview…'
+  try {
+    const bytes=Uint8Array.from(fragment.match(/../g),v=>parseInt(v,16))
+    const key=await crypto.subtle.importKey('raw',bytes,'AES-GCM',false,['decrypt'])
+    const response=await fetch('./site.bin',{cache:'no-cache'})
+    if(!response.ok) throw Error('Download failed')
+    const encrypted=new Uint8Array(await response.arrayBuffer())
+    const packed=await crypto.subtle.decrypt({name:'AES-GCM',iv:encrypted.subarray(0,12)},key,encrypted.subarray(12))
+    const stream=new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'))
+    const data=await new Response(stream).arrayBuffer()
+    const end=4+new DataView(data).getUint32(0,true)
+    const files=JSON.parse(new TextDecoder().decode(data.slice(4,end)))
+    const page=new DOMParser().parseFromString(files['index.html'],'text/html')
+    document.title=page.title
+    const style=document.createElement('style')
+    style.textContent=files['style.css']
+    document.head.append(style)
+    const asset=(data,type)=>URL.createObjectURL(new Blob([data],{type}))
+    const urls={'./home.bin':asset(data.slice(end),'application/octet-stream'),'./home.json':asset(files['home.json'],'application/json')}
+    // Blob modules have no relative base. Link dependencies in leaf-to-root order.
+    for(const name of ['three.core.js','three.js','round.js','art.js','layout.js','ideas.js','main.js']){
+      const source=files[name].replace(/'(three|\.\/[\w.]+)'/g,(_,path)=>`'${urls[path]||path}'`)
+      urls['./'+name]=asset(source,'text/javascript')
+      if(name==='three.js') urls.three=urls['./three.js']
+    }
+    page.querySelectorAll('script').forEach(node=>node.remove())
+    document.body.replaceChildren(...page.body.childNodes)
+    await import(urls['./main.js'])
+  } catch(error) {
+    status.textContent='Could not open this preview. Check the complete link and your connection, then reload.'
+    document.body.replaceChildren(status)
+    console.error(error.name)
+  }
+}
+</script>
+</body>
+</html>
