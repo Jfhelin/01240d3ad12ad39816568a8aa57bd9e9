@@ -33,7 +33,7 @@ if(/^[a-f0-9]{64}$/.test(fragment)){
     const asset=(data,type)=>URL.createObjectURL(new Blob([data],{type}))
     const urls={'./home.bin':asset(data.slice(end),'application/octet-stream'),'./home.json':asset(files['home.json'],'application/json')}
     // Blob modules have no relative base. Link dependencies in leaf-to-root order.
-    for(const name of ['three.core.js','three.js','round.js','art.js','layout.js','ideas.js','main.js']){
+    for(const name of ['three.core.js','three.js','round.js','art.js','layout.js','ideas.js','harbor.js','main.js']){
       const source=files[name].replace(/'(three|\.\/[\w.]+)'/g,(_,path)=>`'${urls[path]||path}'`)
       urls['./'+name]=asset(source,'text/javascript')
       if(name==='three.js') urls.three=urls['./three.js']
